@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeAlpha — Object Detection &amp; Tracking</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top left, #064e3b, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+    .container {
+      width: 100%;
+      max-width: 920px;
+      background: rgba(17, 24, 39, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+    header h1 { margin: 0; font-size: 1.45rem; }
+    .badge {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+      align-items: center;
+    }
+    .btn {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 16px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+    }
+    .btn:hover { background: #293548; }
+    .btn-primary {
+      background: var(--accent);
+      color: #052e16;
+      border-color: transparent;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .preview {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      min-height: 280px;
+    }
+    .preview img {
+      max-width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-top: 10px;
+    }
+    .stats {
+      margin-top: 12px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div>
+        <h1>Object Detection &amp; Tracking</h1>
+        <span style="color: var(--muted); font-size: 0.9rem;">CodeAlpha AI Internship — Task 4 (YOLOv8 + SORT)</span>
+      </div>
+      <span class="badge">OpenCV + YOLOv8 + SORT</span>
+    </header>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="runSampleBtn">Run YOLOv8 + SORT on Demo Video</button>
+      <label class="btn" style="margin:0;">
+        Upload Video (.mp4)
+        <input type="file" id="videoUpload" accept="video/*" style="display:none;" />
+      </label>
+      <button type="button" class="btn" id="webcamBtn">Launch Live Webcam Window</button>
+      <a class="btn" id="downloadBtn" href="/api/detect/video" style="display:none;">Download Annotated MP4</a>
+    </div>
+
+    <div class="preview">
+      <p id="statusMsg" style="color: var(--muted); margin: 0;">Click "Run YOLOv8 + SORT on Demo Video" or upload a video to inspect bounding boxes, labels, and persistent Track IDs.</p>
+      <img id="previewImg" src="" alt="Annotated Detection Frame" style="display:none;" />
+      <div class="stats" id="statsText"></div>
+    </div>
+  </main>
+
+  <script>
+    const statusMsg = document.getElementById('statusMsg');
+    const previewImg = document.getElementById('previewImg');
+    const statsText = document.getElementById('statsText');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    function showResult(data) {
+      const s = data.summary;
+      previewImg.src = `${data.snapshot_url}?t=${Date.now()}`;
+      previewImg.style.display = 'inline-block';
+      downloadBtn.href = data.video_url;
+      downloadBtn.style.display = 'inline-block';
+      statusMsg.textContent = 'Detection and SORT tracking complete!';
+      statsText.textContent = `Frames: ${s.frames_processed} | Detections: ${s.total_detections} | Unique Track IDs: ${s.unique_track_ids} | Avg FPS: ${s.avg_fps} | Classes: ${JSON.stringify(s.class_counts)}`;
+    }
+
+    document.getElementById('runSampleBtn').addEventListener('click', async () => {
+      statusMsg.textContent = 'Running YOLOv8 + SORT on demo video...';
+      const r = await fetch('/api/detect/sample', { method: 'POST' });
+      const data = await r.json();
+      showResult(data);
+    });
+
+    document.getElementById('videoUpload').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      statusMsg.textContent = `Processing ${file.name}...`;
+      const fd = new FormData();
+      fd.append('video', file);
+      const r = await fetch('/api/detect/upload', { method: 'POST', body: fd });
+      const data = await r.json();
+      if (!r.ok) {
+        statusMsg.textContent = data.error || 'Upload failed.';
+        return;
+      }
+      showResult(data);
+    });
+
+    document.getElementById('webcamBtn').addEventListener('click', async () => {
+      const r = await fetch('/api/detect/webcam', { method: 'POST' });
+      const d = await r.json();
+      statusMsg.textContent = d.status;
+    });
+  </script>
+</body>
+</html>
